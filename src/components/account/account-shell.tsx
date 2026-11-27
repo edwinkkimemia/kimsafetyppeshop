@@ -14,7 +14,6 @@ import {
   MapPin,
   RotateCcw,
   LifeBuoy,
-  Download,
   Bell,
   KeyRound,
   LogOut,
@@ -79,7 +78,6 @@ const nav = [
   ["/account/password", "Password", KeyRound],
   ["/account/returns", "Returns", RotateCcw],
   ["/account/tickets", "Support Tickets", LifeBuoy],
-  ["/account/downloads", "Downloads", Download],
   ["/account/notifications", "Notifications", Bell],
 ] as const;
 

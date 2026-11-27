@@ -4,7 +4,8 @@ import { getActiveBanners, getActiveCampaigns } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const banners = (await getActiveBanners()).map((b) => ({
+  try {
+    const banners = (await getActiveBanners()).map((b) => ({
     id: b.id,
     kicker: b.kicker,
     title: b.title,
@@ -32,5 +33,15 @@ export async function GET() {
     start_date: c.start_date,
     end_date: c.end_date,
   }));
-  return NextResponse.json({ banners, campaigns });
+  return NextResponse.json(
+    { banners, campaigns },
+    { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" } }
+    );
+  } catch (err) {
+    console.error("[marketing] failed, serving empty fallback:", (err as Error).message);
+    return NextResponse.json(
+      { banners: [], campaigns: [], fallback: true },
+      { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" } }
+    );
+  }
 }

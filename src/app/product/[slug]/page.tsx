@@ -128,7 +128,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
       {
         "@type": "Question",
         name: "Do you provide certification and bulk pricing?",
-        acceptedAnswer: { "@type": "Answer", text: "Every KimSafety product ships with certification documentation (CE, KEBS, EN, ISO as applicable) and a datasheet PDF. Tiered bulk pricing: 1–9 standard, 10–49, 50–199, 200+ with up to ~17% off. Corporate quotations at /quote or /corporate/purchase." },
+        acceptedAnswer: { "@type": "Answer", text: "Every KimSafety product ships with certification documentation (CE, KEBS, EN, ISO as applicable). Tiered bulk pricing: 1–9 standard, 10–49, 50–199, 200+ with up to ~17% off. Corporate quotations at /quote or /corporate/purchase." },
       },
     ],
   };

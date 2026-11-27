@@ -4,8 +4,9 @@ import {
   createNotification,
   getOrderById,
   getUserById,
+  getUserByReferralCode,
   listOrders,
-  listUsers,
+  listOrdersForUser,
   restoreProductStock,
   setMpesaTransaction,
   setOrderDelivered,
@@ -61,18 +62,22 @@ export async function GET(req: Request) {
   if (userId) {
     let targetUser = await getUserById(userId);
     if (!targetUser) {
-      const allUsers = await listUsers();
+      // Referral-code / prefix fallback WITHOUT a full users-table scan.
       const lower = userId.toLowerCase();
-      const found = allUsers.find((u) => u.id === userId) ?? allUsers.find((u) => u.referral_code?.toLowerCase() === lower) ?? allUsers.find((u) => u.id.toLowerCase().startsWith(lower));
-      if (found) targetUser = await getUserById(found.id);
+      const byRef = await getUserByReferralCode(userId).catch(() => undefined);
+      targetUser = byRef ?? targetUser;
+      if (!targetUser && lower.length >= 3) {
+        const { q1 } = await import("@/lib/db");
+        const row = await q1<{ id: string }>(
+          "SELECT id FROM users WHERE LOWER(id) LIKE ? || '%' LIMIT 1",
+          lower
+        ).catch(() => undefined);
+        if (row) targetUser = await getUserById(row.id);
+      }
     }
     if (!targetUser) return NextResponse.json({ error: "User not found" }, { status: 404 });
-    const all = await listOrders();
-    const emailLower = targetUser.email.toLowerCase();
-    const realId = targetUser.id;
-    const filtered = all.filter(
-      (o) => o.user_id === realId || (!o.user_id && o.email.toLowerCase() === emailLower) || o.email.toLowerCase() === emailLower
-    );
+    // Filtered in Postgres — never pull the whole orders table.
+    const filtered = await listOrdersForUser(targetUser.id, targetUser.email);
     const orders = await Promise.all(filtered.map(withItems));
     return NextResponse.json({ orders, user: { id: targetUser.id, name: targetUser.name, email: targetUser.email } });
   }

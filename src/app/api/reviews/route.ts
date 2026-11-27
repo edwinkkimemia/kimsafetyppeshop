@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createReview, getReviewByUserAndProduct, hasPurchasedProduct, listReviewsForProduct } from "@/lib/db";
+import { createReview, getReviewByUserAndProduct, hasPurchasedProduct, isUniqueViolation, listReviewsForProduct } from "@/lib/db";
 import { getSessionUser } from "@/lib/api-helpers";
 import { liveGetProduct } from "@/lib/catalog";
 import { rateLimit, tooMany } from "@/lib/rate-limit";
@@ -73,6 +73,14 @@ export async function POST(req: Request) {
     text,
     status: "pending",
     verified: 1,
+  }).catch((err) => {
+    // Double-click / double-submit races the getReviewByUserAndProduct check
+    // into UNIQUE(product_id, user_id) — return 409, not 500.
+    if (isUniqueViolation(err)) return null;
+    throw err;
   });
+  if (!review) {
+    return NextResponse.json({ error: "You have already reviewed this product — you can edit it from your account." }, { status: 409 });
+  }
   return NextResponse.json({ review }, { status: 201 });
 }

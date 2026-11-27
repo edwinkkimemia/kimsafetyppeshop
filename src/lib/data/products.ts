@@ -11,13 +11,9 @@ export function slugify(name: string): string {
 export type Download = { name: string; type: string; file?: string };
 
 export function normalizeDownloads(downloads: Download[] | undefined): Download[] {
-  const clean = (downloads ?? []).filter(
+  return (downloads ?? []).filter(
     (d) => d && !/certification file|usage guide/i.test(d.name || "")
   );
-  if (!clean.some((d) => /datasheet/i.test(d.name || ""))) {
-    clean.unshift({ name: "Product Datasheet (PDF)", type: "PDF" });
-  }
-  return clean;
 }
 
 function p(input: Omit<Product, "slug" | "bulk" | "downloads" | "specs" | "features"> & { features?: string[] }): Product {
@@ -55,7 +51,7 @@ function p(input: Omit<Product, "slug" | "bulk" | "downloads" | "specs" | "featu
     "Same-day dispatch within Nairobi on orders before 3 PM",
     "Suitable for professional and personal use",
   ];
-  return { ...input, slug: slugify(input.name), bulk, specs, features, downloads: [{ name: "Product Datasheet (PDF)", type: "PDF" }] };
+  return { ...input, slug: slugify(input.name), bulk, specs, features, downloads: [] };
 }
 
 export const products: Product[] = [

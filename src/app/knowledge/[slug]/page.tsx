@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { ArrowRight, CalendarDays, Clock, ClipboardList, BookOpen, Download } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock, ClipboardList, BookOpen } from "lucide-react";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { guides } from "@/lib/data/content";
 import { guideFallbackSections } from "@/lib/data/guide-fallback";
@@ -117,14 +117,6 @@ export default async function GuidePage({ params }: { params: { slug: string } }
 
           <div className="mt-8 rounded-2xl border border-line bg-white p-6 shadow-card">
             <p className="text-[15px] leading-relaxed text-gray-600">{guide.excerpt}</p>
-            <a
-              href={`/api/documents/guide?slug=${encodeURIComponent(guide.slug)}`}
-              download={`kimsafety-guide-${guide.slug}.pdf`}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-navy-900 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-safety-500"
-            >
-              <Download className="h-4 w-4" /> Download Guide (PDF)
-            </a>
-            <span className="ml-3 text-xs text-gray-400">Branded &amp; stamped — great for printing or sharing with your team.</span>
           </div>
 
           {hasEditorContent ? (

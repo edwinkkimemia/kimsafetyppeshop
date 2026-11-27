@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import * as XLSX from "xlsx";
 import {
   Download,
   History,
@@ -150,7 +149,7 @@ export default function AdminNewsletterPage() {
     refresh();
   };
 
-  const exportXlsx = () => {
+  const exportXlsx = async () => {
     const rows = subscribers.map((s) => [
       s.email,
       s.name ?? "",
@@ -159,6 +158,8 @@ export default function AdminNewsletterPage() {
       s.created_at,
       s.unsubscribed_at ?? "",
     ]);
+    // Dynamic import: keeps ~800KB xlsx out of the initial admin bundle.
+    const XLSX = await import("xlsx");
     const ws = XLSX.utils.aoa_to_sheet([
       ["Email", "Name", "Source", "Status", "Subscribed at", "Unsubscribed at"],
       ...rows,

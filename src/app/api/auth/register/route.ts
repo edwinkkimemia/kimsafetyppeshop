@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createUser, getUserByEmail, q1 } from "@/lib/db";
+import { createUser, getUserByEmail, isUniqueViolation, q1 } from "@/lib/db";
 import { sendVerificationEmail } from "@/lib/mailer";
 import { createVerifyToken } from "@/lib/reset-token";
 import { rateLimit, tooMany } from "@/lib/rate-limit";
@@ -58,7 +58,19 @@ export async function POST(req: Request) {
     phone,
     verified: 0,
     referred_by: referredBy,
+  }).catch((err) => {
+    // Concurrent same-email registers both pass the getUserByEmail check —
+    // the loser's INSERT hits UNIQUE(email). Return the same generic success
+    // to preserve anti-enumeration instead of a 500.
+    if (isUniqueViolation(err)) return null;
+    throw err;
   });
+  if (!user) {
+    return NextResponse.json(
+      { ok: true, message: "If this email is new, a verification link has been sent. Check your inbox." },
+      { status: 200 }
+    );
+  }
 
   // Email verification: the account starts unverified (verified = 0) and the
   // customer activates it via the signed link. Best-effort — never blocks

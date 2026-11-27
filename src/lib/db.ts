@@ -223,9 +223,16 @@ export function getDb(): Pool {
     pool = new Pool({
       connectionString: url,
       ssl: ssl ? { rejectUnauthorized: false } : false,
-      max: 2,
+      // Neon/Supabase free tiers cap connections at ~5-10. Keep the pool
+      // tiny so concurrent serverless lambdas don't hit "too many
+      // connections" (53300). Override with DB_POOL_MAX on bigger plans.
+      max: Math.max(1, Math.min(10, Number(process.env.DB_POOL_MAX) || 2)),
       connectionTimeoutMillis: 8000,
       idleTimeoutMillis: 15000,
+      // A single slow sequential scan (e.g. full `orders` sort) must never
+      // pin a pooled connection for the whole function lifetime.
+      statement_timeout: 15000,
+      query_timeout: 20000,
     });
     pool.on("error", (err: Error) => console.error("[kimsafety] pg pool error", err));
   }
@@ -493,7 +500,15 @@ export function rowToUser(row: DbUser) {
 
 // ---- Users ----
 
-export async function getUserByEmail(email: string): Promise<DbUser | undefined> {  return (await q1("SELECT * FROM users WHERE email = ?", email)) as DbUser | undefined;
+export async function getUserByEmail(email: string): Promise<DbUser | undefined> {
+  // Login/lookup must be case-insensitive: createUser() lowercases on write,
+  // but users type `User@X.com` on sign-in. LOWER() matches the
+  // idx_users_email_lower index added in the perf-indexes migration.
+  return (await q1("SELECT * FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1", email)) as DbUser | undefined;
+}
+
+export async function getUserByReferralCode(code: string): Promise<DbUser | undefined> {
+  return (await q1("SELECT * FROM users WHERE UPPER(referral_code) = UPPER(?) LIMIT 1", code)) as DbUser | undefined;
 }
 
 export async function getUserById(id: string): Promise<DbUser | undefined> {  return (await q1("SELECT * FROM users WHERE id = ?", id)) as DbUser | undefined;
@@ -707,6 +722,24 @@ export async function listOrdersCreatedBetween(from: string, to: string): Promis
 export async function ordersForUser(userId: string): Promise<DbOrder[]> {  return (await qr("SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC", userId)) as DbOrder[];
 }
 
+/**
+ * Filtered lookup for Admin → user order history. Uses a WHERE clause in
+ * Postgres instead of listOrders() + in-JS filter (which pulled the ENTIRE
+ * orders table on every lookup and burned through DB allocation).
+ */
+export async function listOrdersForUser(userId: string, email: string): Promise<DbOrder[]> {
+  return (await qr(
+    "SELECT * FROM orders WHERE user_id = ? OR LOWER(email) = LOWER(?) ORDER BY created_at DESC LIMIT 500",
+    userId,
+    email
+  )) as DbOrder[];
+}
+
+/** True when err is a Postgres unique-violation (concurrent insert race). */
+export function isUniqueViolation(err: unknown): boolean {
+  return (err as { code?: string })?.code === "23505";
+}
+
 export async function setOrderStatus(id: string, status: string) {
   await qe("UPDATE orders SET status = ? WHERE id = ?", status, id);
 }
@@ -794,15 +827,20 @@ export async function getSetting(key: string): Promise<string> {
 export async function getAllSettings(): Promise<Record<string, string>> {
   const now = Date.now();
   if (settingsCache && now - settingsCache.at < SETTINGS_TTL_MS) return settingsCache.data;
-  const rows = (await qr("SELECT key, value FROM settings")) as { key: string; value: string }[];
+  const [rows, versionRow] = await Promise.all([
+    qr("SELECT key, value FROM settings") as Promise<{ key: string; value: string }[]>,
+    // Fold the version lookup into the same refresh window so /api/settings
+    // costs ONE round of queries per TTL instead of two on every call.
+    q1("SELECT MAX(updated_at) AS v FROM settings").catch(() => undefined) as Promise<{ v: string | null } | undefined>,
+  ]);
   const out: Record<string, string> = { ...DEFAULT_SETTINGS };
   for (const r of rows) out[r.key] = r.value;
-  settingsCache = { at: now, data: out };
+  settingsCache = { at: now, data: out, version: versionRow?.v ?? "0" };
   return out;
 }
 
 const SETTINGS_TTL_MS = 60 * 1000;
-let settingsCache: { at: number; data: Record<string, string> } | null = null;
+let settingsCache: { at: number; data: Record<string, string>; version: string } | null = null;
 
 export function invalidateSettingsCache() {
   settingsCache = null;
@@ -812,15 +850,14 @@ export function invalidateSettingsCache() {
  * Monotonic version of the settings table (max updated_at). Exposed through
  * /api/settings and used as a cache-busting query param on branding assets —
  * when the admin changes the logo, every client fetches a NEW url instead of
- * serving its cached copy.
+ * serving its cached copy. Served from the same 60s in-process cache as
+ * getAllSettings so it never adds an extra DB round-trip.
  */
 export async function getSettingsVersion(): Promise<string> {
-  try {
-    const row = (await q1("SELECT MAX(updated_at) AS v FROM settings")) as { v: string | null } | undefined;
-    return row?.v ?? "0";
-  } catch {
-    return "0";
-  }
+  const now = Date.now();
+  if (settingsCache && now - settingsCache.at < SETTINGS_TTL_MS) return settingsCache.version;
+  await getAllSettings();
+  return settingsCache?.version ?? "0";
 }
 
 export async function setSetting(key: string, value: string) {

@@ -609,7 +609,7 @@ export default function AdminProductEditPage() {
               ))}
               {(!form.downloads || form.downloads.length === 0) && (
                 <p className="rounded-xl border border-dashed border-line px-4 py-5 text-center text-xs text-gray-400">
-                  No documents yet — add datasheets, certification files and user guides.
+                  No documents yet — add certification files and user guides.
                 </p>
               )}
             </div>
@@ -879,7 +879,7 @@ function DocumentRow({
       <div className="flex flex-wrap items-center gap-2.5">
         <input
           className={adminField}
-          placeholder="Name (e.g. Product Datasheet)"
+          placeholder="Name (e.g. User Guide)"
           value={doc.name}
           onChange={(e) => onChange({ name: e.target.value })}
         />

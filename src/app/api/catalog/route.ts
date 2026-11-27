@@ -10,15 +10,25 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const slug = searchParams.get("slug");
-  if (slug) {
-    const product = await liveGetBySlug(slug);
+  try {
+    if (slug) {
+      const product = await liveGetBySlug(slug);
+      return NextResponse.json(
+        { products: product ? [product] : [] },
+        { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } }
+      );
+    }
     return NextResponse.json(
-      { products: product ? [product] : [] },
-      { headers: { "Cache-Control": "no-store" } }
+      { products: await liveCatalog() },
+      // Server memoizes for 5s; letting the CDN hold it for 5s coalesces
+      // concurrent visitors into one lambda + one DB round instead of N.
+      { headers: { "Cache-Control": "public, s-maxage=5, stale-while-revalidate=30" } }
+    );
+  } catch (err) {
+    console.error("[catalog] failed, serving empty fallback:", (err as Error).message);
+    return NextResponse.json(
+      { products: [], fallback: true },
+      { headers: { "Cache-Control": "public, s-maxage=5, stale-while-revalidate=30" } }
     );
   }
-  return NextResponse.json(
-    { products: await liveCatalog() },
-    { headers: { "Cache-Control": "no-store" } }
-  );
 }

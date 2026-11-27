@@ -101,20 +101,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Keeps listing pages (search/home/category carousels) honest while a visitor
-  // browses without a full reload: re-fetch when the tab is focused or becomes
-  // visible, and at a slow interval. The server caches /api/catalog for 5s, so
-  // this stays cheap while making admin price/image edits appear within a minute.
+  // browses without a full reload. Throttled: at most one refetch per 60s no
+  // matter how often the tab gains focus; slow 5-minute poll otherwise. The
+  // server memoizes /api/catalog for 5s and the CDN holds it for 5s, so this
+  // stays cheap while admin price/image edits appear within minutes.
   useEffect(() => {
     let pending = false;
-    const sync = () => {
+    let lastSync = 0;
+    const sync = (force = false) => {
+      const now = Date.now();
       if (pending || document.visibilityState !== "visible") return;
+      if (!force && now - lastSync < 60_000) return;
+      lastSync = now;
       pending = true;
       refreshCatalog().finally(() => {
         pending = false;
       });
     };
-    const onFocus = () => sync();
-    const iv = setInterval(sync, 60_000);
+    const onFocus = () => sync(false);
+    const iv = setInterval(() => sync(false), 5 * 60_000);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import * as XLSX from "xlsx";
 import Link from "next/link";
 import {
   Check,
@@ -204,9 +203,11 @@ export default function AdminPaymentsPage() {
     return filtered;
   }, [filtered, exportScope]);
 
-  const exportXlsx = () => {
+  const exportXlsx = async () => {
     const cols = EXPORT_COLUMNS.filter((c) => exportCols[c.key]);
     if (cols.length === 0 || exportRows.length === 0) return;
+    // Dynamic import: keeps ~800KB xlsx out of the initial admin bundle.
+    const XLSX = await import("xlsx");
     const ws = XLSX.utils.aoa_to_sheet([cols.map((c) => c.label), ...exportRows.map((p) => cols.map((c) => c.get(p)))]);
     ws["!cols"] = cols.map(() => ({ wch: 18 }));
     const wb = XLSX.utils.book_new();

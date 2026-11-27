@@ -8,23 +8,34 @@ import { searchProducts } from "@/lib/data/products";
 import type { Product } from "@/lib/types";
 import { formatKES, cn } from "@/lib/utils";
 import { ProductArt } from "@/components/product/product-art";
+import { useStore } from "@/lib/store";
 
 export function SmartSearch({ className }: { className?: string }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Product[]>([]);
-  const [catalog, setCatalog] = useState<Product[] | null>(null);
+  const [fallbackCatalog, setFallbackCatalog] = useState<Product[] | null>(null);
+  // Reuse the catalog already loaded by StoreProvider — previously every
+  // header instance (desktop + mobile + mobile-nav) fired its own
+  // `fetch("/api/catalog", no-store)`, i.e. 3-4 full downloads per page load.
+  const { catalog: storeCatalog } = useStore();
+  const catalog = storeCatalog.length > 0 ? storeCatalog : fallbackCatalog;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   useEffect(() => {
-    fetch("/api/catalog", { cache: "no-store" })
+    if (storeCatalog.length > 0) return;
+    let cancelled = false;
+    fetch("/api/catalog")
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data?.products)) setCatalog(data.products);
+        if (!cancelled && Array.isArray(data?.products)) setFallbackCatalog(data.products);
       })
       .catch(() => {});
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [storeCatalog.length]);
 
   useEffect(() => {
     if (query.trim().length < 2) {

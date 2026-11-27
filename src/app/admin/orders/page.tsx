@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import * as XLSX from "xlsx";
 import { ChevronRight, Download, Gift } from "lucide-react";
 import { useFetch, AdminCard, StatusBadge, orderStatusTones } from "@/components/admin/ui";
 import { formatKES } from "@/lib/utils";
@@ -61,7 +60,9 @@ const sorts = [
 const selectCls =
   "rounded-lg border border-line bg-white px-2.5 py-2 text-xs font-bold text-navy-900 outline-none focus:border-safety-400";
 
-function downloadXlsx(filename: string, sheetName: string, headers: string[], rows: (string | number)[][]) {
+async function downloadXlsx(filename: string, sheetName: string, headers: string[], rows: (string | number)[][]) {
+  // Dynamic import: keeps ~800KB xlsx out of the initial admin bundle.
+  const XLSX = await import("xlsx");
   const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   ws["!cols"] = headers.map((h, i) => {
     let max = h.length;

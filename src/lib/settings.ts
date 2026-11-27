@@ -10,23 +10,35 @@ import { DEFAULT_SETTINGS } from "@/lib/settings-defaults";
 const CACHE_TTL_MS = 60 * 1000;
 
 let cached: { at: number; data: Record<string, string>; version: string } | null = null;
+let inflight: Promise<Record<string, string>> | null = null;
 
 export async function fetchSettings(force = false): Promise<Record<string, string>> {
   const now = Date.now();
   if (!force && cached && now - cached.at < CACHE_TTL_MS) return cached.data;
-  let data: Record<string, string>;
-  let version = "0";
-  try {
-    const res = await fetch("/api/settings", { cache: "no-store" });
-    const json = await res.json().catch(() => ({}));
-    data = { ...DEFAULT_SETTINGS, ...(json.settings ?? {}) };
-    version = typeof json.version === "string" ? json.version : "0";
-  } catch {
-    if (cached) return cached.data;
-    data = { ...DEFAULT_SETTINGS };
+  // Coalesce concurrent mounts into ONE network request instead of N.
+  if (!force && inflight) return inflight;
+  const run = (async () => {
+    let data: Record<string, string>;
+    let version = "0";
+    try {
+      const res = await fetch("/api/settings", { cache: "force-cache" });
+      const json = await res.json().catch(() => ({}));
+      data = { ...DEFAULT_SETTINGS, ...(json.settings ?? {}) };
+      version = typeof json.version === "string" ? json.version : "0";
+    } catch {
+      if (cached) return cached.data;
+      data = { ...DEFAULT_SETTINGS };
+    }
+    cached = { at: Date.now(), data, version };
+    return data;
+  })();
+  if (!force) {
+    inflight = run.finally(() => {
+      inflight = null;
+    });
+    return inflight;
   }
-  cached = { at: now, data, version };
-  return data;
+  return run;
 }
 
 export function settingsVersion(): string {
@@ -54,15 +66,16 @@ export function useSettings(): Record<string, string> {
   const [settings, setSettings] = useState<Record<string, string>>(DEFAULT_SETTINGS);
   useEffect(() => {
     let active = true;
-    // Force a network fetch on mount so an updated logo/name is picked up
-    // immediately instead of after the TTL window.
-    fetchSettings(true).then((s) => {
+    // Respect the 60s TTL + in-flight dedup: 10 mounts = 1 request, not 10.
+    fetchSettings(false).then((s) => {
       if (active) setSettings(s);
     });
     // Pick up cross-tab updates: another tab saved new settings.
+    // Throttled through the TTL: tab-focus no longer forces a DB-backed
+    // fetch on every switch.
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
-      fetchSettings(true).then((s) => {
+      fetchSettings(false).then((s) => {
         if (active) setSettings(s);
       });
     };
